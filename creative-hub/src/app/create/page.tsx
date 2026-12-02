@@ -17,8 +17,10 @@ import {
   Play,
   Palette,
   Coins,
+  X,
 } from "lucide-react";
 import Link from "next/link";
+import { MultiRailCheckout } from "@/components/payments/multi-rail-checkout";
 
 const creationModes = [
   {
@@ -172,16 +174,16 @@ const VOICE_STYLES = [
 
 // Music styles (for Thread-to-Hit) - Grammy-level production
 const MUSIC_STYLES = [
-  { id: "trap", name: "Trap", description: "Metro Boomin style, 808s, hi-hats" },
+  { id: "trap", name: "Trap", description: "Dark cinematic trap, 808s, hi-hats" },
   { id: "drill", name: "Drill", description: "UK drill, sliding 808s, aggressive" },
-  { id: "boombap", name: "Boom Bap", description: "J Dilla style, 90s samples" },
-  { id: "piano", name: "Piano Ballad", description: "Adele style, grand piano, emotional" },
-  { id: "rnb", name: "R&B", description: "The Weeknd style, smooth, soulful" },
-  { id: "gospel", name: "Gospel", description: "Kirk Franklin style, choir, uplifting" },
-  { id: "cinematic", name: "Cinematic", description: "Hans Zimmer style, orchestral, epic" },
-  { id: "afrobeats", name: "Afrobeats", description: "Burna Boy style, danceable groove" },
-  { id: "pop", name: "Pop", description: "Max Martin style, radio-ready hits" },
-  { id: "soul", name: "Soul", description: "Motown inspired, live band feel" },
+  { id: "boombap", name: "Boom Bap", description: "Swung drums, 90s samples" },
+  { id: "piano", name: "Piano Ballad", description: "Soulful ballad, grand piano, emotional" },
+  { id: "rnb", name: "R&B", description: "Dark synth R&B, smooth, soulful" },
+  { id: "gospel", name: "Gospel", description: "Contemporary gospel, choir, uplifting" },
+  { id: "cinematic", name: "Cinematic", description: "Blockbuster score, orchestral, epic" },
+  { id: "afrobeats", name: "Afrobeats", description: "Afro-fusion, danceable groove" },
+  { id: "pop", name: "Pop", description: "Tight hooks, radio-ready hits" },
+  { id: "soul", name: "Soul", description: "Classic 60s soul, live band feel" },
   { id: "lofi", name: "Lo-Fi", description: "Chill beats, vinyl texture, relaxing" },
 ];
 
@@ -203,12 +205,25 @@ const BRAND_TIERS = [
   { id: "juche", name: "Juche", description: "Revolutionary, bold, purposeful" },
 ];
 
+// Pricing for each mode (in USD)
+const MODE_PRICING: Record<string, number> = {
+  "thread-to-hit": 1.00,
+  "quantum-slides": 0.25,
+  "multiverse-video": 0.25,
+  "voice-studio": 0.10,
+  "brand-forge": 0.25,
+};
+
 export default function CreatePage() {
   const [selectedMode, setSelectedMode] = useState<string | null>(null);
   const [inputType, setInputType] = useState<"text" | "url" | "file">("text");
   const [inputValue, setInputValue] = useState("");
   const [status, setStatus] = useState<GenerationStatus>("idle");
   const [result, setResult] = useState<GenerationResult | null>(null);
+
+  // Payment state
+  const [showCheckout, setShowCheckout] = useState(false);
+  const [pendingRequest, setPendingRequest] = useState<Record<string, string> | null>(null);
 
   // Thread-to-Hit options (music generation)
   const [selectedMusicStyle, setSelectedMusicStyle] = useState("trap");
@@ -223,44 +238,58 @@ export default function CreatePage() {
 
   const selectedModeData = creationModes.find((m) => m.id === selectedMode);
 
+  // Build request body based on mode
+  const buildRequestBody = (): Record<string, string> => {
+    const body: Record<string, string> = {};
+    switch (selectedMode) {
+      case "thread-to-hit":
+        body.content = inputValue;
+        body.style = selectedMusicStyle;
+        body.durationMs = "120000";
+        break;
+      case "quantum-slides":
+        body.topic = inputValue;
+        body.style = "quantum";
+        break;
+      case "multiverse-video":
+        body.concept = inputValue;
+        body.style = "cinematic";
+        break;
+      case "voice-studio":
+        body.text = inputValue;
+        body.voiceId = selectedVoice;
+        break;
+      case "brand-forge":
+        body.concept = inputValue;
+        body.tier = selectedBrandTier;
+        break;
+    }
+    return body;
+  };
+
+  // Step 1: User clicks generate - show checkout
   const handleGenerate = async () => {
     if (!selectedModeData || !inputValue.trim()) return;
+
+    // Save the request for after payment
+    setPendingRequest(buildRequestBody());
+    setShowCheckout(true);
+  };
+
+  // Step 2: After payment success - actually generate
+  const handlePaymentSuccess = async (method: string) => {
+    setShowCheckout(false);
+
+    if (!selectedModeData || !pendingRequest) return;
 
     setStatus("generating");
     setResult(null);
 
     try {
-      const body: Record<string, string> = {};
-
-      // Build request body based on mode
-      switch (selectedMode) {
-        case "thread-to-hit":
-          body.content = inputValue;
-          body.style = selectedMusicStyle;
-          body.durationMs = "120000"; // 2 minutes
-          break;
-        case "quantum-slides":
-          body.topic = inputValue;
-          body.style = "quantum";
-          break;
-        case "multiverse-video":
-          body.concept = inputValue;
-          body.style = "cinematic";
-          break;
-        case "voice-studio":
-          body.text = inputValue;
-          body.voiceId = selectedVoice;
-          break;
-        case "brand-forge":
-          body.concept = inputValue;
-          body.tier = selectedBrandTier;
-          break;
-      }
-
       const response = await fetch(selectedModeData.endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        body: JSON.stringify(pendingRequest),
       });
 
       const data = await response.json();
@@ -277,7 +306,15 @@ export default function CreatePage() {
         error: error instanceof Error ? error.message : "Generation failed",
       });
       setStatus("error");
+    } finally {
+      setPendingRequest(null);
     }
+  };
+
+  // Cancel payment
+  const handlePaymentCancel = () => {
+    setShowCheckout(false);
+    setPendingRequest(null);
   };
 
   const handleDownloadAudio = (audioData?: string, filename = "audio.mp3") => {
@@ -301,6 +338,39 @@ export default function CreatePage() {
 
   return (
     <div className="min-h-screen bg-obsidian">
+      {/* Payment Checkout Modal */}
+      <AnimatePresence>
+        {showCheckout && selectedMode && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+          >
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              className="relative w-full max-w-md"
+            >
+              <button
+                onClick={handlePaymentCancel}
+                className="absolute -top-2 -right-2 z-10 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+              <MultiRailCheckout
+                productId={selectedMode}
+                productName={selectedModeData?.title || "Generation"}
+                priceUsd={MODE_PRICING[selectedMode] || 0.25}
+                onSuccess={handlePaymentSuccess}
+                onCancel={handlePaymentCancel}
+              />
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Header */}
       <header className="sticky top-0 z-50 glass-gold border-b border-gold/10">
         <div className="max-w-7xl mx-auto px-6 py-4 flex items-center gap-4">
@@ -750,6 +820,74 @@ export default function CreatePage() {
                                 <Download className="w-4 h-4" />
                                 Download
                               </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Brand Forge Result */}
+                        {result.brand && (
+                          <div className="space-y-6">
+                            <div className="flex items-center gap-3">
+                              <Palette className="w-6 h-6 text-gold" />
+                              <h4 className="font-semibold text-xl">
+                                {result.brand.name}
+                              </h4>
+                              <span className="px-2 py-1 bg-gold-500/20 rounded text-gold-400 text-sm font-mono">
+                                ${result.brand.ticker}
+                              </span>
+                            </div>
+
+                            {result.brand.tagline && (
+                              <p className="text-lg text-white/80 italic">
+                                &ldquo;{result.brand.tagline}&rdquo;
+                              </p>
+                            )}
+
+                            {/* Color Palette */}
+                            {result.brand.colors && (
+                              <div className="p-4 bg-white/5 rounded-xl">
+                                <h5 className="text-sm text-white/60 mb-3">Color Palette</h5>
+                                <div className="flex gap-3">
+                                  {Object.entries(result.brand.colors).map(([name, color]) => (
+                                    <div key={name} className="text-center">
+                                      <div
+                                        className="w-12 h-12 rounded-lg border border-white/20 mb-1"
+                                        style={{ backgroundColor: color }}
+                                      />
+                                      <span className="text-xs text-white/50 capitalize">{name}</span>
+                                      <div className="text-xs font-mono text-white/40">{color}</div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Logo Prompt */}
+                            {result.brand.logoPrompt && (
+                              <div className="p-4 bg-white/5 rounded-xl">
+                                <h5 className="text-sm text-white/60 mb-2">Logo Generation Prompt</h5>
+                                <p className="text-white/80 text-sm">{result.brand.logoPrompt}</p>
+                              </div>
+                            )}
+
+                            {/* Social Bio */}
+                            {result.brand.socialBio && (
+                              <div className="p-4 bg-white/5 rounded-xl">
+                                <h5 className="text-sm text-white/60 mb-2">Social Media Bio</h5>
+                                <p className="text-white/80">{result.brand.socialBio}</p>
+                              </div>
+                            )}
+
+                            {/* Elevator Pitch */}
+                            {result.brand.elevator && (
+                              <div className="p-4 bg-gradient-to-br from-gold-500/10 to-transparent rounded-xl border border-gold-500/20">
+                                <h5 className="text-sm text-gold-400 mb-2">Elevator Pitch</h5>
+                                <p className="text-white/90">{result.brand.elevator}</p>
+                              </div>
+                            )}
+
+                            <div className="text-xs text-white/40">
+                              Tier: {result.tier || "standard"}
                             </div>
                           </div>
                         )}

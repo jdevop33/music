@@ -1,15 +1,69 @@
 # Human To-Dos
 
-**Last Updated:** December 30, 2025
+**Last Updated:** January 1, 2026
 
 > This is the master checklist for human-in-the-loop tasks. Claude keeps this updated.
 > Check items off as you complete them. Claude will add new tasks as needed.
 
 ---
 
+## 🚨 MAJOR DISCOVERY: HUB-AND-SPOKE ARCHITECTURE
+
+**Full plan:** `docs/HUB_SPOKE_ARCHITECTURE.md`
+
+You have a MASSIVE backend already running on Render - **notaryton-bot** (4,662 lines):
+- PostgreSQL database (15+ tables: users, tokens, wallets, KOLs, lottery)
+- 40+ REST API endpoints (already live!)
+- Token crawler (discovers new tokens automatically)
+- Whale detection (holder snapshots, movement alerts)
+- KOL tracking (influencer calls, verified wallets)
+- TON ID authentication
+
+### ⚡ CRITICAL FINDING (January 1, 2026)
+
+**I tested both APIs. creative-hub's scoring is BETTER than notaryton's!**
+
+| Test | notaryton | creative-hub | Winner |
+|------|-----------|--------------|--------|
+| Known Scammer | Score 70 (yellow) ❌ | Score 0, Grade F ✅ | **creative-hub** |
+| CEX Detection | "Could not analyze" ❌ | Score 812, Grade A ✅ | **creative-hub** |
+| Entity Labels | None | 2,958 addresses | **creative-hub** |
+
+**Scammer Test (EQBe-OxgGw8mHgBpbafhc652p7eLgp8dqEwFU8mKh5vsL3a8):**
+- notaryton: `score: 70, badge: yellow` ← WRONG! This is a known drainer!
+- creative-hub: `score: 0, grade: F, "🚨 CONFIRMED SCAMMER"` ← CORRECT!
+
+### NEW PLAN: Merge FORWARD not backward
+
+Don't proxy creative-hub to notaryton. Instead:
+1. **Migrate ton-labels TO notaryton** (copy the JSON, run import script)
+2. **Port creative-hub's scoring logic TO notaryton** (Python version)
+3. **THEN proxy creative-hub to notaryton** (once it's upgraded)
+
+### Quick Integration Steps - ✅ ALL COMPLETE!
+- [x] Copy `data/ton-labels-compiled.json` to notaryton-bot ✅
+- [x] Create Python import script ✅
+- [x] Port creative-hub's entity scoring logic to Python ✅
+- [x] Update notaryton's `/api/v1/rugscore` endpoint ✅
+- [x] Run migration (2,958 addresses imported) ✅
+- [x] **VERIFIED:** notaryton now detects scammers (score 0) and CEX (score 85) ✅
+
+### Test Results After Fix:
+```bash
+# Scammer - NOW CORRECT!
+curl https://notaryton.com/api/v1/rugscore/EQBe-OxgGw8mHgBpbafhc652p7eLgp8dqEwFU8mKh5vsL3a8
+# → score: 0, badge: red, verdict: SCAMMER ✅
+
+# CEX - NOW CORRECT!
+curl https://notaryton.com/api/v1/rugscore/EQB4XClemsAbLvlDjobh-VjUn7oEy9CITWPoG9WkTO2qRx_m
+# → score: 85, badge: green, verdict: VERIFIED ✅
+```
+
+---
+
 ## 💰 RUNWAY & COST DASHBOARD (Check Weekly)
 
-**API Endpoint:** `https://creative-hub-virid.vercel.app/api/admin/costs?period=month`
+**API Endpoint:** `https://creative-hub-virid.vercel.app/api/admin/costs?period=month` (needs `Authorization: Bearer $ADMIN_TOKEN`)
 
 | Metric | Value | Status |
 |--------|-------|--------|
@@ -31,7 +85,7 @@
 
 **Per Track Cost:** ~$0.23 (music + AI + storage)
 
-> 📊 **Weekly Check:** Hit the API endpoint or run `curl https://creative-hub-virid.vercel.app/api/admin/costs`
+> 📊 **Weekly Check:** Hit the API endpoint or run `curl -H "Authorization: Bearer $ADMIN_TOKEN" https://creative-hub-virid.vercel.app/api/admin/costs`
 
 ---
 
@@ -75,17 +129,172 @@ curl https://creative-hub-virid.vercel.app/api/minter-score/UQBZenh5TFhBoxH4VPv1
 
 ---
 
+## 🎵 AI MUSIC SERVICES (Sign Up & Get API Keys)
+
+**Goal:** Multi-provider strategy - cheap volume + uncensored generation + quality control
+
+### Tier 1: Cloud APIs (Quick Wins)
+
+#### fal.ai - CassetteAI ($0.03/song) ✅ DONE
+- [x] **Sign up:** https://fal.ai
+- [x] **Get API key** - Added to .env as `FAL_KEY`
+- [x] **Add $10 credits** (~333 songs for testing)
+- [x] **Integrated CassetteAI** - Text-only generation, no reference audio needed!
+> Status: LIVE at `/api/generate/anthem` - 90% cheaper than ElevenLabs
+
+#### Replicate - Multi-Model Access
+- [ ] **Sign up:** https://replicate.com
+- [ ] **Get API token** - Already have `REPLICATE_API_TOKEN` in .env, verify it works
+- [ ] **Test MiniMax Music:** https://replicate.com/minimax/music-01
+> Why: Access to MiniMax + MusicGen + ACE-Step all in one place
+
+### 🔮 FUTURE: Uncensored Local Pipeline (NOT NEEDED YET)
+
+> **SKIP THIS SECTION** - Only do this when we have $500+ runway and need uncensored generation.
+> If you downloaded RVC voice zips, you can delete them for now.
+
+<details>
+<summary>Click to expand future tasks (don't do these yet)</summary>
+
+#### RunPod - GPU Rental
+- [ ] Sign up: https://runpod.io
+- [ ] Add $20 credits
+> Why: Run local models without content filtering
+
+#### Hugging Face - Model Downloads
+- [ ] Get access token: https://huggingface.co/settings/tokens
+- [ ] Accept model licenses
+
+#### RVC Voice Models
+- [ ] Bookmark: https://voice-models.com
+- [ ] Download meme voices when RunPod is set up
+
+</details>
+
+### What's Actually Working NOW
+1. **fal.ai CassetteAI** ✅ - LIVE at $0.03/song
+2. **Replicate MusicGen** ✅ - Fallback working
+3. **ElevenLabs** ✅ - Premium tier for $2 tracks
+
+**Everything else is FUTURE. Focus on getting users and revenue first.**
+
+---
+
+## 🚀 GROWTH ENGINE (Anthem Wars + Partner Pipeline)
+
+**Full Strategy:** `docs/GROWTH_ENGINE.md`
+**Partner Outreach Skill:** `skills/PARTNER_OUTREACH.skill.md`
+
+### Phase 1: This Week
+
+#### Build the Loop (Claude Done ✅)
+- [x] Add tier parameter to /api/generate/anthem
+- [x] Add 30-second preview mode (free tier) ✅
+- [x] Add watermark audio to free tracks ✅
+- [x] Create leaderboard API endpoint ✅ `/api/leaderboard`
+- [x] Create partners CRM table in Turso ✅ (schema ready)
+- [x] Create ecosystem strategy ✅ `docs/ECOSYSTEM_STRATEGY.md`
+- [x] Add White Tiger CTAs to blockburnnn ✅ (pushed to GitHub)
+- [ ] Add share-to-unlock flow
+
+#### Partner Outreach (Human Does)
+- [ ] **Identify 20 target meme coins** - Use DexScreener new pairs
+- [ ] **Join their Telegram groups**
+- [ ] **Send first 10 outreach messages** - Use templates in PARTNER_OUTREACH.skill.md
+- [ ] **Track responses** in spreadsheet or Turso
+
+#### Pilot Competition
+- [ ] **Sign 1 meme coin partner** for Anthem Wars Week 1
+- [ ] **Set up prize** ($50-100 from their treasury or ours)
+- [ ] **Announce in their community**
+- [ ] **Track submissions and performance**
+
+### Growth Loop Economics
+
+| Action | Cost to Us | Value Created |
+|--------|------------|---------------|
+| Free 30s preview | $0.01 | Email capture |
+| Share-to-unlock | $0.03 | Free marketing |
+| Partner outreach | Time | Pipeline of deals |
+| Competition | $50 prize | Community engagement |
+
+---
+
 ## URGENT (Do Today)
+
+### 📢 ADD BOTS TO @MEMSEAL CHANNEL (5 minutes)
+
+**Problem:** I can't post promotional content because the bots aren't channel admins.
+
+**The @MemeSeal channel exists** (ID: -1003169345439) but MSUCOBot gets "bot is not a member of the channel chat" error.
+
+**To Fix (in Telegram):**
+1. **Open @MemeSeal** in Telegram
+2. **Go to Channel Settings → Administrators**
+3. **Add @MSUCOBot as Admin** with "Post Messages" permission
+4. **Add @MemeSealTON_bot** too (for backup)
+
+**After you do this, Claude can:**
+- Auto-post new features & updates
+- Announce Anthem Wars competitions
+- Share user-generated content
+- Cross-promote ecosystem products
+
+### 🐯 RUG SCORE MARKETING (Revenue Target: $100 in 2 weeks)
+
+**Scammer detection is LIVE!** 112 known scammers in database. Ready to market.
+
+**Marketing copy in:** `docs/MARKETING_COPY.md`
+
+#### Day 1-2: Telegram Group Blitz
+- [ ] **Post in TON Memes / TON Degens** - Use launch post from MARKETING_COPY.md
+- [ ] **Post in DeDust community** - Same template
+- [ ] **Post in STON.fi community** - Same template
+- [ ] **Post in 2 Russian TON groups** - Translate or use English
+
+#### Day 3-5: Helpful Engagement
+- [ ] **Reply to "is this safe?" questions** with actual rug checks (be helpful, not spammy)
+- [ ] **Share interesting findings** - "Just caught a scammer wallet..."
+- [ ] **Post "Rug of the Day" warning** in 1-2 groups
+
+#### Day 6-7: Twitter Thread
+- [ ] **Post thread** - "How I check every meme coin" (copy in MARKETING_COPY.md)
+- [ ] **Quote-tweet** a new coin launch with its rug score
+
+**Test Scammer Detection:**
+```bash
+# Known scammer (score = 0, grade F, CRITICAL)
+curl https://creative-hub-virid.vercel.app/api/minter-score/EQBe-OxgGw8mHgBpbafhc652p7eLgp8dqEwFU8mKh5vsL3a8
+
+# Clean wallet
+curl https://creative-hub-virid.vercel.app/api/minter-score/UQBZenh5TFhBoxH4VPv1HDS16XcZ9_2XVZcUSMhmnzxTJUxf
+```
+
+---
+
+### 🔮 Shodan Infrastructure Intelligence (SAVED FOR LATER)
+**Status:** Plan saved in `docs/FUTURE_SHODAN_PLAN.md`
+**When to execute:** After 100+ Rug Score users OR $200+ runway
+
+**What's Built (Ready to Activate):**
+- `src/lib/shodan.ts` - TypeScript Shodan client
+- `scripts/shodan-crypto-intel.py` - Python scanner
+- `src/app/api/infra-score/route.ts` - API endpoint
+
+**To Activate (When Ready):**
+1. Buy Shodan: https://account.shodan.io/billing ($49 one-time)
+2. Add `SHODAN_API_KEY` to .env and Vercel
+3. Test: `python scripts/shodan-crypto-intel.py --exchanges`
 
 ### 🔐 API Keys - ROTATED Dec 30 (Update Render!)
 - [x] **Rotate TonAPI keys** - ✅ All 3 rotated in TonConsole
 - [x] **Update Vercel** - ✅ Claude updated TONAPI_KEY in creative-hub
 - [x] **Update Render** - ✅ Updated Dec 30, redeploying
 
-### STON.fi Grant
+### STON.fi Grant - ✅ COMPLETE
 - [x] **Made repos public** - ✅ notaryton-bot, music, memeseal-casino
 - [x] **Legendary README** - ✅ Updated music repo
-- [ ] **Send email to Ethan** - Reply with repo links (draft in previous session)
+- [x] **Send email to Ethan** - ✅ Sent Dec 30, awaiting response
 
 ### API Keys & Accounts
 - [x] **Rotate xAI API key** - ✅ Rotated Dec 30, new key "whitetiger" active
@@ -189,6 +398,23 @@ curl https://creative-hub-virid.vercel.app/api/minter-score/UQBZenh5TFhBoxH4VPv1
 
 ## COMPLETED
 
+### December 31, 2025 (Evening Session)
+- [x] **ECOSYSTEM STRATEGY** - Hub-and-spoke architecture for 13 projects
+- [x] **TIERED PRICING** - Free/Good/Better/Best tiers with watermarking
+- [x] **LEADERBOARD API** - `/api/leaderboard?type=creators|anthems|trending|competition`
+- [x] **PARTNERS CRM SCHEMA** - partners, outreach_logs, competition_weeks tables
+- [x] **BLOCKBURNNN INTEGRATION** - White Tiger CTAs added, pushed to GitHub
+- [x] **ECOSYSTEM FOOTER** - Cross-project links in blockburnnn footer
+- [x] **GROWTH ENGINE DOC** - `docs/GROWTH_ENGINE.md` with business model
+- [x] **PARTNER OUTREACH SKILL** - `skills/PARTNER_OUTREACH.skill.md` with templates
+
+### December 31, 2025
+- [x] **FULL TON-LABELS INTEGRATION** - 2,958 labeled addresses (was only 112 scammers)
+- [x] **Category-based scoring** - CEX=A, DEX=B, validator=A+, scammer=F
+- [x] **Entity info display** - Shows CEX/DEX/validator badges with websites
+- [x] **Fixed Quick Check buttons** - Now uses real labeled addresses (CEX, DEX, scammer demo)
+- [x] **Deployed to production** - All scoring improvements live
+
 ### December 30, 2025
 - [x] Added xAI API key to .env
 - [x] Database migration for funnel tracking
@@ -204,6 +430,10 @@ curl https://creative-hub-virid.vercel.app/api/minter-score/UQBZenh5TFhBoxH4VPv1
 - [x] **Command Center Dashboard** - Live at `/command` with real-time monitoring
 - [x] Quick-check token buttons on Rug Score page
 - [x] Navigation updated with Command Center link
+- [x] **SCAMMER DETECTION LIVE** - 112 known scammers from ton-labels database
+- [x] **Monetization Plan** - `docs/RUG_SCORE_MONETIZATION.md` ($100 in 2 weeks)
+- [x] **Marketing Copy** - `docs/MARKETING_COPY.md` (ready-to-post templates)
+- [x] **Shodan Plan Saved** - `docs/FUTURE_SHODAN_PLAN.md` (for later)
 
 ---
 

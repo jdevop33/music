@@ -410,7 +410,7 @@ export const MUSIC_STYLES = {
     "crisp hi-hats with rolls",
     "dark ambient pads",
     "professional mixing",
-    "Metro Boomin style production",
+    "dark cinematic trap production",
     "punchy kick drums",
     "modern trap melodies",
   ],
@@ -420,7 +420,7 @@ export const MUSIC_STYLES = {
     "vinyl sample chops with warmth",
     "jazzy piano loops",
     "dusty drum breaks",
-    "J Dilla inspired",
+    "off-grid swung drums with loose humanized timing",
     "soulful samples",
     "classic hip hop production",
   ],
@@ -429,7 +429,7 @@ export const MUSIC_STYLES = {
     "west coast",
     "talk box synths",
     "funky bass lines",
-    "Dr. Dre style",
+    "laid-back 90s funk-sampled production",
     "smooth synth pads",
     "bouncy drums",
     "California vibes",
@@ -439,7 +439,7 @@ export const MUSIC_STYLES = {
     "sliding 808 bass",
     "dark minor key piano",
     "aggressive delivery",
-    "808 Melo style",
+    "syncopated drill hi-hats and snares",
     "eerie melodies",
     "hard hitting drums",
     "London sound",
@@ -477,7 +477,7 @@ export const MUSIC_STYLES = {
     "warm bass",
     "live drums feel",
     "romantic",
-    "The Weeknd production style",
+    "dark 80s-tinged synth R&B production",
     "silky vocals",
     "professional mix",
   ],
@@ -487,7 +487,7 @@ export const MUSIC_STYLES = {
     "organ",
     "live band feel",
     "emotional vocals",
-    "Motown inspired",
+    "classic 1960s soul with tambourine backbeat",
     "strings section",
     "warm analog sound",
   ],
@@ -519,7 +519,7 @@ export const MUSIC_STYLES = {
     "analog synthesizers",
     "neon aesthetic",
     "driving arpeggios",
-    "The Midnight style",
+    "saxophone leads over lush retro synth pads",
     "nostalgic melodies",
     "polished production",
   ],
@@ -530,7 +530,7 @@ export const MUSIC_STYLES = {
     "catchy hooks",
     "radio-friendly production",
     "upbeat energy",
-    "Max Martin style",
+    "tight verse, pre-chorus, chorus pop structure",
     "polished vocals",
     "memorable melodies",
     "chart-ready mix",
@@ -554,7 +554,7 @@ export const MUSIC_STYLES = {
     "orchestral arrangement",
     "epic strings",
     "dramatic brass",
-    "Hans Zimmer inspired",
+    "pulsing modern blockbuster score with low brass ostinatos",
     "powerful percussion",
     "emotional crescendos",
     "film score quality",
@@ -568,7 +568,7 @@ export const MUSIC_STYLES = {
     "emotional",
     "intimate performance",
     "classical influence",
-    "Adele style production",
+    "soulful powerhouse ballad production",
     "strings accompaniment",
     "powerful vocals",
     "Grammy-quality mixing",
@@ -580,7 +580,7 @@ export const MUSIC_STYLES = {
     "powerful vocals",
     "uplifting",
     "spiritual",
-    "Kirk Franklin style",
+    "contemporary gospel with choir call-and-response",
     "live band feel",
     "emotional delivery",
   ],
@@ -589,7 +589,7 @@ export const MUSIC_STYLES = {
     "Nigerian pop",
     "danceable rhythms",
     "afro-fusion",
-    "Burna Boy style",
+    "syncopated West African drum patterns",
     "tropical percussion",
     "guitar licks",
     "infectious groove",
@@ -662,14 +662,16 @@ export async function composeMusic(
 /**
  * Compose music with a detailed composition plan
  * For full control over sections, styles, and lyrics
+ * Automatically retries with ElevenLabs' suggested plan if content is flagged
  */
 export async function composeMusicWithPlan(
   plan: CompositionPlan,
   options: {
     respectDurations?: boolean;  // Strict timing vs flexible
     outputFormat?: string;
+    _isRetry?: boolean;          // Internal flag to prevent infinite retries
   } = {}
-): Promise<{ audio: Buffer; songId?: string }> {
+): Promise<{ audio: Buffer; songId?: string; usedSuggestedPlan?: boolean }> {
   const apiKey = getApiKey();
 
   const response = await fetch(`${ELEVENLABS_API_BASE}/music`, {
@@ -688,8 +690,38 @@ export async function composeMusicWithPlan(
   });
 
   if (!response.ok) {
-    const error = await response.text();
-    throw new Error(`Music composition error: ${response.status} - ${error}`);
+    const errorText = await response.text();
+
+    // Try to parse as JSON to check for composition_plan_suggestion
+    try {
+      const errorJson = JSON.parse(errorText);
+
+      // Check if ElevenLabs provided a suggested composition plan
+      if (
+        errorJson.detail?.status === "bad_composition_plan" &&
+        errorJson.detail?.data?.composition_plan_suggestion &&
+        !options._isRetry
+      ) {
+        console.log("[ElevenLabs] Content flagged, retrying with suggested composition plan...");
+
+        const suggestedPlan = errorJson.detail.data.composition_plan_suggestion as CompositionPlan;
+
+        // Retry with the suggested plan
+        const retryResult = await composeMusicWithPlan(suggestedPlan, {
+          ...options,
+          _isRetry: true,  // Prevent infinite retries
+        });
+
+        return {
+          ...retryResult,
+          usedSuggestedPlan: true,
+        };
+      }
+    } catch {
+      // Not JSON or no suggestion, fall through to throw error
+    }
+
+    throw new Error(`Music composition error: ${response.status} - ${errorText}`);
   }
 
   const songId = response.headers.get("x-song-id") || undefined;
@@ -698,6 +730,7 @@ export async function composeMusicWithPlan(
   return {
     audio: Buffer.from(arrayBuffer),
     songId,
+    usedSuggestedPlan: false,
   };
 }
 
@@ -881,6 +914,9 @@ export async function threadToHitAudio(
     respectDurations: true,
   });
 
+  if (result.usedSuggestedPlan) {
+    console.log("[ThreadToHit] Content was adjusted by ElevenLabs moderation - song generated with sanitized lyrics");
+  }
   console.log("[ThreadToHit] Song generated successfully!");
 
   return {

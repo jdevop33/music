@@ -153,7 +153,7 @@ export const transactions = sqliteTable("transactions", {
 
   // External IDs for reconciliation
   telegramPaymentId: text("telegram_payment_id"),
-  tonTransactionHash: text("ton_transaction_hash"),
+  tonTransactionHash: text("ton_transaction_hash").unique(), // one credit per on-chain payment
   x402PaymentId: text("x402_payment_id"),
   stripePaymentId: text("stripe_payment_id"),
 
@@ -504,3 +504,297 @@ export type Referral = typeof referrals.$inferSelect;
 export type NewReferral = typeof referrals.$inferInsert;
 export type ClonedVoice = typeof clonedVoices.$inferSelect;
 export type NewClonedVoice = typeof clonedVoices.$inferInsert;
+
+// ============================================
+// INFRASTRUCTURE SCORES (Shodan Intelligence)
+// ============================================
+
+export const infraScores = sqliteTable("infra_scores", {
+  id: text("id").primaryKey(), // UUID
+
+  // Entity identification
+  entity: text("entity").notNull(), // "Binance", "TON Network", etc.
+  entityType: text("entity_type", {
+    enum: ["exchange", "protocol", "blockchain", "defi", "validator"],
+  }).notNull(),
+  orgQuery: text("org_query"), // Shodan org query used
+
+  // Scores
+  score: integer("score").notNull(), // 0-100
+  grade: text("grade", {
+    enum: ["A", "B", "C", "D", "F"],
+  }).notNull(),
+
+  // Factor breakdown (JSON)
+  factors: text("factors").notNull(), // JSON: {exposedPorts, vulnerabilities, sslHealth, adminPanels, databaseExposure}
+
+  // Identified risks
+  risks: text("risks"), // JSON array of risk strings
+
+  // Trend tracking
+  previousScore: integer("previous_score"),
+  trend: text("trend", {
+    enum: ["improving", "stable", "degrading"],
+  }).default("stable"),
+
+  // Shodan metadata
+  totalHostsFound: integer("total_hosts_found"),
+  queryCreditsUsed: integer("query_credits_used"),
+
+  scannedAt: integer("scanned_at", { mode: "timestamp" })
+    .default(sql`(unixepoch())`)
+    .notNull(),
+});
+
+// ============================================
+// INFRASTRUCTURE ALERTS (Pre-Hack Warnings)
+// ============================================
+
+export const infraAlerts = sqliteTable("infra_alerts", {
+  id: text("id").primaryKey(), // UUID
+
+  // Reference to score
+  infraScoreId: text("infra_score_id")
+    .references(() => infraScores.id, { onDelete: "cascade" })
+    .notNull(),
+  entity: text("entity").notNull(),
+
+  // Alert details
+  alertType: text("alert_type", {
+    enum: [
+      "score_drop",        // Score dropped significantly
+      "new_vulnerability", // New CVE detected
+      "exposed_database",  // Database port exposed
+      "expired_ssl",       // SSL cert expired
+      "admin_panel",       // Admin panel exposed
+      "trend_degrading",   // Consistent decline
+    ],
+  }).notNull(),
+
+  severity: text("severity", {
+    enum: ["critical", "high", "medium", "low"],
+  }).notNull(),
+
+  message: text("message").notNull(),
+
+  // Score context
+  scoreBefore: integer("score_before"),
+  scoreAfter: integer("score_after"),
+
+  // Resolution
+  isResolved: integer("is_resolved", { mode: "boolean" }).default(false),
+  resolvedAt: integer("resolved_at", { mode: "timestamp" }),
+
+  createdAt: integer("created_at", { mode: "timestamp" })
+    .default(sql`(unixepoch())`)
+    .notNull(),
+});
+
+// ============================================
+// WHALE WALLETS (Known Entity Mapping)
+// ============================================
+
+export const whaleWallets = sqliteTable("whale_wallets", {
+  id: text("id").primaryKey(), // UUID
+
+  // Wallet identification
+  address: text("address").notNull().unique(), // TON address
+  addressRaw: text("address_raw"), // Raw format
+
+  // Identity (from Fragment, DNS, labels)
+  telegramUsername: text("telegram_username"), // @username from Fragment NFT
+  tonDomain: text("ton_domain"), // .ton domain if any
+  label: text("label"), // From ton-labels dataset
+
+  // Classification
+  category: text("category", {
+    enum: [
+      "exchange",
+      "whale",
+      "fund",
+      "validator",
+      "scammer",
+      "project",
+      "influencer",
+      "unknown",
+    ],
+  }).default("unknown"),
+
+  tags: text("tags"), // JSON array: ["high_volume", "early_adopter", etc.]
+
+  // Source of identification
+  identitySource: text("identity_source", {
+    enum: ["fragment", "ton_dns", "ton_labels", "manual", "analysis"],
+  }),
+
+  // Stats (updated periodically)
+  balance: real("balance"), // TON balance
+  jettonCount: integer("jetton_count"),
+  nftCount: integer("nft_count"),
+  transactionCount: integer("transaction_count"),
+  firstSeenAt: integer("first_seen_at", { mode: "timestamp" }),
+  lastActiveAt: integer("last_active_at", { mode: "timestamp" }),
+
+  // Risk assessment
+  riskScore: integer("risk_score"), // 0-100, higher = riskier
+
+  createdAt: integer("created_at", { mode: "timestamp" })
+    .default(sql`(unixepoch())`)
+    .notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp" })
+    .default(sql`(unixepoch())`)
+    .notNull(),
+});
+
+export type InfraScore = typeof infraScores.$inferSelect;
+export type NewInfraScore = typeof infraScores.$inferInsert;
+export type InfraAlert = typeof infraAlerts.$inferSelect;
+export type NewInfraAlert = typeof infraAlerts.$inferInsert;
+export type WhaleWallet = typeof whaleWallets.$inferSelect;
+export type NewWhaleWallet = typeof whaleWallets.$inferInsert;
+
+// ============================================
+// PARTNERS (Meme Coin Partnership CRM)
+// ============================================
+
+export const partners = sqliteTable("partners", {
+  id: text("id").primaryKey(), // UUID
+
+  // Project details
+  projectName: text("project_name").notNull(),
+  ticker: text("ticker").notNull(),
+  contractAddress: text("contract_address"),
+  chain: text("chain", {
+    enum: ["ton", "solana", "base", "ethereum"],
+  }).default("ton"),
+
+  // Contact info
+  telegramGroup: text("telegram_group"),
+  telegramContact: text("telegram_contact"), // DM contact
+  discordServer: text("discord_server"),
+  twitterHandle: text("twitter_handle"),
+
+  // Market data
+  marketCap: real("market_cap"),
+  launchDate: integer("launch_date", { mode: "timestamp" }),
+
+  // Qualification
+  qualificationScore: integer("qualification_score"), // 0-20 based on criteria
+  memberCount: integer("member_count"),
+  hasExistingAnthem: integer("has_existing_anthem", { mode: "boolean" }).default(false),
+
+  // Sales pipeline
+  status: text("status", {
+    enum: [
+      "prospect",     // Identified, not contacted
+      "contacted",    // First outreach sent
+      "responded",    // They replied
+      "trial",        // Using free tier
+      "negotiating",  // Discussing paid deal
+      "closed_won",   // Deal signed
+      "closed_lost",  // Not interested
+      "churned",      // Was a customer, now not
+    ],
+  }).default("prospect"),
+
+  // Deal info
+  dealValue: real("deal_value"),
+  dealType: text("deal_type", {
+    enum: ["one_time", "monthly", "revenue_share"],
+  }),
+
+  // Anthems created
+  anthemsCreated: integer("anthems_created").default(0),
+  totalPlays: integer("total_plays").default(0),
+
+  // Notes
+  notes: text("notes"),
+  lastContactDate: integer("last_contact_date", { mode: "timestamp" }),
+  nextFollowUpDate: integer("next_follow_up_date", { mode: "timestamp" }),
+
+  createdAt: integer("created_at", { mode: "timestamp" })
+    .default(sql`(unixepoch())`)
+    .notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp" })
+    .default(sql`(unixepoch())`)
+    .notNull(),
+});
+
+// ============================================
+// OUTREACH LOGS (Partner communication history)
+// ============================================
+
+export const outreachLogs = sqliteTable("outreach_logs", {
+  id: text("id").primaryKey(), // UUID
+  partnerId: text("partner_id")
+    .references(() => partners.id, { onDelete: "cascade" })
+    .notNull(),
+
+  // Communication details
+  channel: text("channel", {
+    enum: ["telegram", "discord", "twitter", "email"],
+  }).notNull(),
+  templateUsed: text("template_used"), // e.g., "cold_intro", "value_first"
+  messageSent: text("message_sent").notNull(),
+  response: text("response"),
+
+  // Outcome
+  gotResponse: integer("got_response", { mode: "boolean" }).default(false),
+  responseType: text("response_type", {
+    enum: ["positive", "negative", "neutral", "no_response"],
+  }),
+
+  sentAt: integer("sent_at", { mode: "timestamp" })
+    .default(sql`(unixepoch())`)
+    .notNull(),
+  respondedAt: integer("responded_at", { mode: "timestamp" }),
+});
+
+// ============================================
+// COMPETITION WEEKS (Anthem Wars)
+// ============================================
+
+export const competitionWeeks = sqliteTable("competition_weeks", {
+  id: text("id").primaryKey(), // "week_1", "week_2", etc.
+  weekNumber: integer("week_number").notNull().unique(),
+
+  // Featured project
+  featuredPartnerId: text("featured_partner_id")
+    .references(() => partners.id),
+  featuredTicker: text("featured_ticker"),
+
+  // Dates
+  startDate: integer("start_date", { mode: "timestamp" }).notNull(),
+  endDate: integer("end_date", { mode: "timestamp" }).notNull(),
+
+  // Prizes
+  prizePool: real("prize_pool").default(0),
+  firstPlacePrize: real("first_place_prize"),
+  secondPlacePrize: real("second_place_prize"),
+  thirdPlacePrize: real("third_place_prize"),
+
+  // Results
+  totalSubmissions: integer("total_submissions").default(0),
+  totalPlays: integer("total_plays").default(0),
+  winnerId: text("winner_id").references(() => tracks.id),
+
+  status: text("status", {
+    enum: ["upcoming", "active", "voting", "completed"],
+  }).default("upcoming"),
+
+  createdAt: integer("created_at", { mode: "timestamp" })
+    .default(sql`(unixepoch())`)
+    .notNull(),
+});
+
+export type Partner = typeof partners.$inferSelect;
+export type NewPartner = typeof partners.$inferInsert;
+export type OutreachLog = typeof outreachLogs.$inferSelect;
+export type NewOutreachLog = typeof outreachLogs.$inferInsert;
+export type CompetitionWeek = typeof competitionWeeks.$inferSelect;
+export type NewCompetitionWeek = typeof competitionWeeks.$inferInsert;
+
+// ============================================
+// RE-EXPORT CROSS-APP EXTENSIONS
+// ============================================
+export * from "./schema-extensions";
